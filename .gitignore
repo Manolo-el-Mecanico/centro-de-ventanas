@@ -1,0 +1,17 @@
+# Binarios compilados
+ControlVentanas.exe
+*.exe
+*.pdb
+*.ilk
+
+# Salidas de compilación e IDE
+bin/
+obj/
+.vs/
+*.user
+
+# Temporales y ajustes locales
+*.log
+settings.ini
+Thumbs.db
+desktop.ini
