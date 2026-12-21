@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
@@ -68,6 +70,8 @@ namespace CentroDeVentanas
         {
             public RECT PrevVisual;
             public bool PrevTopMost;
+            public uint Pid;
+            public long ProcessStartTicks;
         }
 
         private class PendingAction
@@ -93,11 +97,159 @@ namespace CentroDeVentanas
         private readonly HashSet<IntPtr> known = new HashSet<IntPtr>();
         private readonly List<PendingAction> pending = new List<PendingAction>();
         private bool baselineReady;
+        private int recoveredMiniCount;
 
         public WindowManager(AppSettings settings)
         {
             this.settings = settings;
             this.ownPid = (uint)Process.GetCurrentProcess().Id;
+            RestorePersistedMiniStates();
+        }
+
+        /// <summary>Ventanas en modo mini recuperadas del archivo de estado al iniciar.</summary>
+        public int RecoveredMiniCount
+        {
+            get { return recoveredMiniCount; }
+        }
+
+        // ------------------------------------------------------------------
+        //  Persistencia del modo mini
+        // ------------------------------------------------------------------
+
+        private static string MiniStateFilePath
+        {
+            get { return Path.Combine(AppSettings.FolderPath, "mini-state.ini"); }
+        }
+
+        private static void GetProcessIdentity(IntPtr hwnd, out uint pid, out long startTicks)
+        {
+            pid = 0;
+            startTicks = 0;
+            Native.GetWindowThreadProcessId(hwnd, out pid);
+            if (pid == 0) return;
+            try
+            {
+                using (Process p = Process.GetProcessById((int)pid))
+                {
+                    startTicks = p.StartTime.ToUniversalTime().Ticks;
+                }
+            }
+            catch
+            {
+                // Algunos procesos no permiten consultar la fecha de inicio.
+            }
+        }
+
+        private void RestorePersistedMiniStates()
+        {
+            try
+            {
+                if (!File.Exists(MiniStateFilePath)) return;
+
+                string[] lines = File.ReadAllLines(MiniStateFilePath, Encoding.UTF8);
+                Dictionary<IntPtr, MiniState> loaded = new Dictionary<IntPtr, MiniState>();
+
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string line = lines[i].Trim();
+                    if (line.Length == 0 || line.StartsWith("#") || line.StartsWith(";")) continue;
+
+                    string[] parts = line.Split('|');
+                    if (parts.Length < 8) continue;
+
+                    long hwndValue;
+                    uint pid;
+                    long startTicks;
+                    int left, top, right, bottom;
+                    if (!long.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out hwndValue)) continue;
+                    if (!uint.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out pid)) continue;
+                    if (!long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out startTicks)) continue;
+                    if (!int.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out left)) continue;
+                    if (!int.TryParse(parts[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out top)) continue;
+                    if (!int.TryParse(parts[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out right)) continue;
+                    if (!int.TryParse(parts[6], NumberStyles.Integer, CultureInfo.InvariantCulture, out bottom)) continue;
+                    if (right <= left || bottom <= top) continue;
+
+                    IntPtr hwnd = new IntPtr(hwndValue);
+                    if (!Native.IsWindow(hwnd)) continue;
+
+                    uint actualPid;
+                    long actualStart;
+                    GetProcessIdentity(hwnd, out actualPid, out actualStart);
+                    if (actualPid != pid) continue;
+                    // Si no se pudo guardar la fecha de inicio, basta con el PID.
+                    if (startTicks != 0 && actualStart != 0 && actualStart != startTicks) continue;
+
+                    MiniState st = new MiniState();
+                    st.PrevVisual = new RECT(left, top, right, bottom);
+                    st.PrevTopMost = parts[7] == "1";
+                    st.Pid = pid;
+                    st.ProcessStartTicks = startTicks;
+                    loaded[hwnd] = st;
+                }
+
+                mini.Clear();
+                foreach (KeyValuePair<IntPtr, MiniState> pair in loaded)
+                    mini[pair.Key] = pair.Value;
+
+                recoveredMiniCount = mini.Count;
+                // Reescribe el archivo sin entradas caducadas (o lo borra si ya no queda ninguna).
+                SaveMiniStates();
+            }
+            catch
+            {
+                // Si el archivo está dañado, se ignora y se empieza sin estados recuperados.
+            }
+        }
+
+        private void SaveMiniStates()
+        {
+            try
+            {
+                if (mini.Count == 0)
+                {
+                    if (File.Exists(MiniStateFilePath)) File.Delete(MiniStateFilePath);
+                    return;
+                }
+
+                List<string> lines = new List<string>();
+                lines.Add("# Centro de Ventanas - estado del modo mini");
+                lines.Add("# hwnd|pid|startTicks|left|top|right|bottom|topmost");
+
+                foreach (KeyValuePair<IntPtr, MiniState> pair in mini)
+                {
+                    MiniState st = pair.Value;
+                    lines.Add(string.Join("|", new string[]
+                    {
+                        pair.Key.ToInt64().ToString(CultureInfo.InvariantCulture),
+                        st.Pid.ToString(CultureInfo.InvariantCulture),
+                        st.ProcessStartTicks.ToString(CultureInfo.InvariantCulture),
+                        st.PrevVisual.Left.ToString(CultureInfo.InvariantCulture),
+                        st.PrevVisual.Top.ToString(CultureInfo.InvariantCulture),
+                        st.PrevVisual.Right.ToString(CultureInfo.InvariantCulture),
+                        st.PrevVisual.Bottom.ToString(CultureInfo.InvariantCulture),
+                        st.PrevTopMost ? "1" : "0"
+                    }));
+                }
+
+                Directory.CreateDirectory(AppSettings.FolderPath);
+                string tempPath = MiniStateFilePath + ".tmp";
+                File.WriteAllLines(tempPath, lines.ToArray(), Encoding.UTF8);
+                if (File.Exists(MiniStateFilePath))
+                    File.Replace(tempPath, MiniStateFilePath, null);
+                else
+                    File.Move(tempPath, MiniStateFilePath);
+            }
+            catch
+            {
+                // No es crítico: si no se puede guardar, el modo mini sigue funcionando en memoria.
+            }
+        }
+
+        /// <summary>Fuerza el guardado del estado mini actual (por ejemplo, al cerrar la aplicación).</summary>
+        public void FlushMiniStates()
+        {
+            SaveMiniStates();
         }
 
         // ------------------------------------------------------------------
@@ -205,9 +357,15 @@ namespace CentroDeVentanas
             for (int i = 0; i < dead.Count; i++) procCache.Remove(dead[i]);
 
             dead.Clear();
+            bool removedMini = false;
             foreach (IntPtr h in mini.Keys)
                 if (!Native.IsWindow(h)) dead.Add(h);
-            for (int i = 0; i < dead.Count; i++) mini.Remove(dead[i]);
+            for (int i = 0; i < dead.Count; i++)
+            {
+                mini.Remove(dead[i]);
+                removedMini = true;
+            }
+            if (removedMini) SaveMiniStates();
 
             for (int i = pending.Count - 1; i >= 0; i--)
                 if (!Native.IsWindow(pending[i].Hwnd)) pending.RemoveAt(i);
@@ -455,7 +613,11 @@ namespace CentroDeVentanas
                 : new RECT(work.Right - half, work.Top, work.Right, work.Bottom);
             MiniState st = RemoveMiniState(hwnd);
             SetVisualRect(hwnd, target);
-            if (st != null) SetTopMost(hwnd, st.PrevTopMost);
+            if (st != null)
+            {
+                SetTopMost(hwnd, st.PrevTopMost);
+                SaveMiniStates();
+            }
             return true;
         }
 
@@ -469,7 +631,11 @@ namespace CentroDeVentanas
             RECT target = new RECT(work.Left + relX, work.Top + relY, work.Left + relX + width, work.Top + relY + height);
             MiniState st = RemoveMiniState(hwnd);
             SetVisualRect(hwnd, target);
-            if (st != null) SetTopMost(hwnd, st.PrevTopMost);
+            if (st != null)
+            {
+                SetTopMost(hwnd, st.PrevTopMost);
+                SaveMiniStates();
+            }
             return true;
         }
 
@@ -521,10 +687,12 @@ namespace CentroDeVentanas
             MiniState st = new MiniState();
             st.PrevVisual = cur;
             st.PrevTopMost = wasTop;
+            GetProcessIdentity(hwnd, out st.Pid, out st.ProcessStartTicks);
             mini[hwnd] = st;
 
             SetVisualRect(hwnd, target);
             if (settings.MiniTopMost) SetTopMost(hwnd, true);
+            SaveMiniStates();
             return true;
         }
 
@@ -539,6 +707,7 @@ namespace CentroDeVentanas
             RECT target = ClampToWork(st.PrevVisual, work);
             SetVisualRect(hwnd, target);
             SetTopMost(hwnd, st.PrevTopMost);
+            SaveMiniStates();
             return true;
         }
 

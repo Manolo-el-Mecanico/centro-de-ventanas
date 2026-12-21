@@ -751,6 +751,30 @@ namespace CentroDeVentanas
                 UpdateSelectionUi();
         }
 
+        /// <summary>Avisa al usuario de que hay ventanas recuperadas del modo mini.</summary>
+        public void OfferMiniRecovery()
+        {
+            int n = manager.RecoveredMiniCount;
+            if (n <= 0) return;
+            string plural = n == 1 ? " ventana" : " ventanas";
+            if (Visible)
+            {
+                SetStatus("Modo mini recuperado en " + n + plural + ".");
+            }
+            else if (trayIcon != null)
+            {
+                try
+                {
+                    trayIcon.ShowBalloonTip(3000, "Centro de Ventanas",
+                        "Hay " + n + plural + " que siguen en modo mini. Abre el panel para restaurarlas a su tamaño y posición originales.",
+                        ToolTipIcon.Info);
+                }
+                catch
+                {
+                }
+            }
+        }
+
         public void ExitApp()
         {
             exiting = true;
@@ -780,6 +804,7 @@ namespace CentroDeVentanas
             }
 
             settings.Save();
+            manager.FlushMiniStates();
             if (refreshTimer != null) refreshTimer.Stop();
             UnregisterHotkeys();
             if (trayIcon != null) trayIcon.Visible = false;

@@ -10,6 +10,7 @@ namespace CentroDeVentanas
         {
             form.FormClosed += delegate { ExitThread(); };
             if (!startHidden) form.Show();
+            form.OfferMiniRecovery();
         }
     }
 

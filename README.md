@@ -25,6 +25,7 @@ El panel funciona también desde la **bandeja del sistema**: al cerrarlo con la 
   - Por defecto la centra y la mantiene siempre visible mientras está en modo mini (ambas opciones se pueden desactivar).
   - Mientras está en modo mini se puede mover, alinear o centrar como cualquier otra ventana; se restauran su tamaño y su posición originales al desactivarlo.
   - Si cambias el tamaño mini mientras hay una ventana encogida, se reajusta al momento.
+  - Las ventanas en modo mini se recuerdan entre sesiones: al volver a abrir el programa siguen reconocidas y se pueden restaurar a su tamaño y posición originales. El estado se guarda en `%APPDATA%\CentroDeVentanas\mini-state.ini`.
 - **Posición y tamaño exactos**: campos X, Y, Ancho y Alto relativos al área de trabajo de la pantalla de la ventana (sin la barra de tareas). **Leer ventana** carga los valores actuales y **Aplicar** los aplica. Cambiar el tamaño a mano saca a la ventana del modo mini.
 - **Traer al frente**, **Siempre visible / Quitar siempre visible** y **Refrescar**.
 
@@ -58,6 +59,7 @@ Funcionan aunque el panel esté cerrado o en la bandeja. Actúan sobre la ventan
 - **Precisión**: la geometría se calcula sobre el marco visible real de la ventana (incluidos los bordes finos de Windows 10/11), no sobre el rectángulo invisible que añade el sistema.
 - **Ventanas minimizadas**: una ventana minimizada no se puede recolocar; restáurala primero. Las ventanas de diálogo, las de herramientas y las del propio programa no aparecen en la lista.
 - **Ajustes**: se guardan automáticamente en `%APPDATA%\CentroDeVentanas\settings.ini`. Si el archivo no existe o está dañado se usan los valores predeterminados. Bórralo para restablecerlo todo.
+- **Estado del modo mini**: se guarda en `%APPDATA%\CentroDeVentanas\mini-state.ini` para poder recuperar las ventanas encogidas al reiniciar el programa. Si se borra, no se pierde ningún ajuste; solo el recordatorio de las ventanas que estaban en modo mini.
 - **Compatibilidad**: Windows 10 y 11 (probado en Windows 11 de 64 bits). Al ser `AnyCPU`, funciona en sistemas de 32 y 64 bits.
 
 ## Compilación

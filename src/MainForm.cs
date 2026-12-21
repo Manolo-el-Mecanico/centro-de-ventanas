@@ -83,6 +83,11 @@ namespace CentroDeVentanas
             IntPtr forceHandle = Handle;
             RegisterHotkeys();
             RefreshNow(true);
+            if (manager.RecoveredMiniCount > 0)
+            {
+                int n = manager.RecoveredMiniCount;
+                SetStatus("Modo mini recuperado en " + n + (n == 1 ? " ventana." : " ventanas."));
+            }
         }
 
         // ------------------------------------------------------------------
