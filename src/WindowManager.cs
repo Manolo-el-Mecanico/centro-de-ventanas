@@ -72,6 +72,8 @@ namespace CentroDeVentanas
             public bool PrevTopMost;
             public uint Pid;
             public long ProcessStartTicks;
+            // Estado original de la ventana (maximizada/minimizada/normal) para restaurarla exactamente.
+            public int ShowCmd;
         }
 
         private class PendingAction
@@ -140,6 +142,31 @@ namespace CentroDeVentanas
             }
         }
 
+        /// <summary>
+        /// Devuelve la ventana a su estado original: maximizada, minimizada o normal.
+        /// Para maximizada/minimizada se usa ShowWindow (fiable en todos los monitores);
+        /// para el estado normal se restaura el rectángulo visible guardado.
+        /// </summary>
+        private static void RestoreOriginalState(IntPtr hwnd, MiniState st)
+        {
+            if (st.ShowCmd == Native.SW_SHOWMAXIMIZED)
+            {
+                Native.ShowWindow(hwnd, Native.SW_SHOWMAXIMIZED);
+                return;
+            }
+            if (st.ShowCmd == Native.SW_SHOWMINIMIZED)
+            {
+                Native.ShowWindow(hwnd, Native.SW_SHOWMINIMIZED);
+                return;
+            }
+
+            // Estado normal: comportamiento histórico (rectángulo visible con clamp al área de trabajo).
+            RestoreForPlacement(hwnd);
+            RECT work = GetWorkArea(hwnd);
+            RECT target = ClampToWork(st.PrevVisual, work);
+            SetVisualRect(hwnd, target);
+        }
+
         private void RestorePersistedMiniStates()
         {
             try
@@ -185,6 +212,16 @@ namespace CentroDeVentanas
                     st.PrevTopMost = parts[7] == "1";
                     st.Pid = pid;
                     st.ProcessStartTicks = startTicks;
+
+                    // Campo showCmd (formato nuevo). Las líneas antiguas de 8 campos se tratan
+                    // como ventana normal: no hay estado maximizado/minimizado que restaurar,
+                    // así que se conserva el comportamiento anterior.
+                    st.ShowCmd = 0;
+                    if (parts.Length >= 9)
+                    {
+                        int showCmd;
+                        if (int.TryParse(parts[8], NumberStyles.Integer, CultureInfo.InvariantCulture, out showCmd)) st.ShowCmd = showCmd;
+                    }
                     loaded[hwnd] = st;
                 }
 
@@ -214,7 +251,7 @@ namespace CentroDeVentanas
 
                 List<string> lines = new List<string>();
                 lines.Add("# Centro de Ventanas - estado del modo mini");
-                lines.Add("# hwnd|pid|startTicks|left|top|right|bottom|topmost");
+                lines.Add("# hwnd|pid|startTicks|left|top|right|bottom|topmost|showCmd");
 
                 foreach (KeyValuePair<IntPtr, MiniState> pair in mini)
                 {
@@ -228,7 +265,8 @@ namespace CentroDeVentanas
                         st.PrevVisual.Top.ToString(CultureInfo.InvariantCulture),
                         st.PrevVisual.Right.ToString(CultureInfo.InvariantCulture),
                         st.PrevVisual.Bottom.ToString(CultureInfo.InvariantCulture),
-                        st.PrevTopMost ? "1" : "0"
+                        st.PrevTopMost ? "1" : "0",
+                        st.ShowCmd.ToString(CultureInfo.InvariantCulture)
                     }));
                 }
 
@@ -664,6 +702,12 @@ namespace CentroDeVentanas
                 return true;
             }
 
+            // Capturar el estado original (maximizada/minimizada/normal) ANTES de
+            // RestoreForPlacement, que lo destruye al restaurar la ventana.
+            WINDOWPLACEMENT original = new WINDOWPLACEMENT();
+            original.length = Marshal.SizeOf(typeof(WINDOWPLACEMENT));
+            bool hasPlacement = Native.GetWindowPlacement(hwnd, ref original);
+
             RestoreForPlacement(hwnd);
             RECT work = GetWorkArea(hwnd);
             RECT cur = GetVisualRect(hwnd);
@@ -688,6 +732,7 @@ namespace CentroDeVentanas
             st.PrevVisual = cur;
             st.PrevTopMost = wasTop;
             GetProcessIdentity(hwnd, out st.Pid, out st.ProcessStartTicks);
+            st.ShowCmd = hasPlacement ? original.showCmd : 0;
             mini[hwnd] = st;
 
             SetVisualRect(hwnd, target);
@@ -702,10 +747,7 @@ namespace CentroDeVentanas
             MiniState st = RemoveMiniState(hwnd);
             if (st == null) return false;
 
-            RestoreForPlacement(hwnd);
-            RECT work = GetWorkArea(hwnd);
-            RECT target = ClampToWork(st.PrevVisual, work);
-            SetVisualRect(hwnd, target);
+            RestoreOriginalState(hwnd, st);
             SetTopMost(hwnd, st.PrevTopMost);
             SaveMiniStates();
             return true;

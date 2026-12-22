@@ -23,9 +23,10 @@ El panel funciona también desde la **bandeja del sistema**: al cerrarlo con la 
 - **Modo mini (sin minimizar)**:
   - Encoge la ventana al tamaño configurado (480×320 por defecto) sin minimizarla.
   - Por defecto la centra y la mantiene siempre visible mientras está en modo mini (ambas opciones se pueden desactivar).
-  - Mientras está en modo mini se puede mover, alinear o centrar como cualquier otra ventana; se restauran su tamaño y su posición originales al desactivarlo.
+  - Mientras está en modo mini se puede mover, alinear o centrar como cualquier otra ventana; al desactivarlo se restauran su tamaño y su posición originales.
+  - Si la ventana estaba **maximizada o minimizada** antes de activar el modo mini, al desactivarlo vuelve a ese estado exacto (maximizada en su monitor, o minimizada).
   - Si cambias el tamaño mini mientras hay una ventana encogida, se reajusta al momento.
-  - Las ventanas en modo mini se recuerdan entre sesiones: al volver a abrir el programa siguen reconocidas y se pueden restaurar a su tamaño y posición originales. El estado se guarda en `%APPDATA%\CentroDeVentanas\mini-state.ini`.
+  - Las ventanas en modo mini se recuerdan entre sesiones: al volver a abrir el programa siguen reconocidas y se pueden restaurar a su tamaño, posición y estado (maximizada/minimizada) originales. El estado se guarda en `%APPDATA%\CentroDeVentanas\mini-state.ini`.
 - **Posición y tamaño exactos**: campos X, Y, Ancho y Alto relativos al área de trabajo de la pantalla de la ventana (sin la barra de tareas). **Leer ventana** carga los valores actuales y **Aplicar** los aplica. Cambiar el tamaño a mano saca a la ventana del modo mini.
 - **Traer al frente**, **Siempre visible / Quitar siempre visible** y **Refrescar**.
 

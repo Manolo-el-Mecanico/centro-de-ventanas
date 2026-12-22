@@ -32,6 +32,17 @@ namespace CentroDeVentanas
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    public struct WINDOWPLACEMENT
+    {
+        public int length;
+        public int flags;
+        public int showCmd;
+        public POINT ptMinPosition;
+        public RECT rcNormalPosition;
+        public RECT rcMaxPosition;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     public struct MONITORINFO
     {
         public int cbSize;
@@ -61,6 +72,9 @@ namespace CentroDeVentanas
         public static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);
 
         // ShowWindow commands
+        public const int SW_SHOWNORMAL = 1;
+        public const int SW_SHOWMINIMIZED = 2;
+        public const int SW_SHOWMAXIMIZED = 3;
         public const int SW_SHOW = 5;
         public const int SW_RESTORE = 9;
 
@@ -106,6 +120,9 @@ namespace CentroDeVentanas
 
         [DllImport("user32.dll")]
         public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+        [DllImport("user32.dll")]
+        public static extern bool GetWindowPlacement(IntPtr hWnd, ref WINDOWPLACEMENT lpwndpl);
 
         [DllImport("user32.dll")]
         public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
